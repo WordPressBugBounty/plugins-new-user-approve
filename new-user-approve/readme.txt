@@ -4,7 +4,7 @@ Donate link: https://newuserapprove.com
 Tags: User Management, User Registration, Registration, users, user approval
 Requires at least: 4.0
 Tested up to: 7.1
-Stable tag: 3.3
+Stable tag: 3.3.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -188,6 +188,10 @@ You can report security bugs through the Patchstack Vulnerability Disclosure Pro
 7. Settings.
 
 == Changelog ==
+
+= 3.3.1 =
+* Fixed - Role change REST API authorization.
+* Fixed - Zapier API key REST API authorization.
 
 = 3.3 =
 * New - Added Role Editor and Capabilities.
@@ -591,6 +595,9 @@ You can report security bugs through the Patchstack Vulnerability Disclosure Pro
 * temporary fix for pagination bug
 
 == Upgrade Notice ==
+
+= 3.3.1 =
+Security update for role change and Zapier API key REST endpoints.
 
 = 1.5.3 =
 Download version 1.5.3 immediately! Some bugs have been fixed that have been affecting how the plugin worked.

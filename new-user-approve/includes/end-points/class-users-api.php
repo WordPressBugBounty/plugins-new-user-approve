@@ -178,7 +178,7 @@ class Users_API {
 				'callback'            => array( $this, 'update_user_role' ),
 				'permission_callback' => array(
 					$this,
-					'nua_users_api_permission_callback',
+					'nua_update_user_role_permission_callback',
 				),
 			)
 		);
@@ -191,7 +191,7 @@ class Users_API {
 				'callback'            => array( $this, 'get_api_key' ),
 				'permission_callback' => array(
 					$this,
-					'nua_users_api_permission_callback',
+					'nua_integration_api_permission_callback',
 				),
 			)
 		);
@@ -204,7 +204,7 @@ class Users_API {
 				'callback'            => array( $this, 'update_api_key' ),
 				'permission_callback' => array(
 					$this,
-					'nua_users_api_permission_callback',
+					'nua_integration_api_permission_callback',
 				),
 			)
 		);
@@ -823,13 +823,13 @@ class Users_API {
 			);
 		}
 
-		global $wp_roles;
+		$all_roles = wp_roles()->get_names();
 
-		if ( ! isset( $wp_roles ) ) {
-			$all_roles = new WP_Roles();
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		$editable_roles = get_editable_roles();
+		if ( is_array( $editable_roles ) ) {
+			$all_roles = array_intersect_key( $all_roles, $editable_roles );
 		}
-
-		$all_roles = $wp_roles->get_names();
 
 		return apply_filters( 'user_roles_edit', $all_roles );
 	}
@@ -880,6 +880,110 @@ class Users_API {
 	}
 
 	/**
+	 * Permission callback for the update-user-role endpoint.
+	 *
+	 * Requires the shared users API access plus promote_users so a custom
+	 * role with only edit_users cannot change roles.
+	 *
+	 * @param WP_REST_Request $request The REST request.
+	 * @return bool|WP_Error
+	 */
+	public function nua_update_user_role_permission_callback( $request ) {
+		$permission = $this->nua_users_api_permission_callback( $request );
+		if ( is_wp_error( $permission ) || ! $permission ) {
+			return $permission;
+		}
+
+		if ( ! current_user_can( 'promote_users' ) ) {
+			return new WP_Error(
+				'rest_cannot_edit_roles',
+				__( 'Sorry, you are not allowed to edit roles of this user.', 'new-user-approve' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether the current user may assign a role to a given user.
+	 *
+	 * Mirrors WordPress core REST users role-update checks.
+	 *
+	 * @param int    $user_id  Target user ID.
+	 * @param string $new_role Role slug.
+	 * @return true|WP_Error
+	 */
+	public function nua_can_assign_user_role( $user_id, $new_role ) {
+		global $wp_roles;
+
+		$user_id = absint( $user_id );
+
+		if ( ! current_user_can( 'promote_user', $user_id ) ) {
+			return new WP_Error(
+				'rest_cannot_edit_roles',
+				__( 'Sorry, you are not allowed to edit roles of this user.', 'new-user-approve' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+
+		if ( is_multisite() && is_super_admin( $user_id ) && ! is_super_admin() ) {
+			return new WP_Error(
+				'rest_cannot_edit_roles',
+				__( 'Sorry, you are not allowed to edit roles of this user.', 'new-user-approve' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+
+		if ( ! isset( $wp_roles ) ) {
+			$wp_roles = wp_roles();
+		}
+
+		if ( ! isset( $wp_roles->role_objects[ $new_role ] ) ) {
+			return new WP_Error(
+				'rest_user_invalid_role',
+				sprintf(
+					/* translators: %s: Role key. */
+					__( 'The role %s does not exist.', 'new-user-approve' ),
+					$new_role
+				),
+				array( 'status' => 400 )
+			);
+		}
+
+		$potential_role = $wp_roles->role_objects[ $new_role ];
+
+		/*
+		 * Don't let anyone with edit_users edit their own role to something without it.
+		 * Multisite super admins can freely edit their blog roles -- they possess all caps.
+		 */
+		if (
+			! ( is_multisite() && current_user_can( 'manage_sites' ) )
+			&& get_current_user_id() === $user_id
+			&& ! $potential_role->has_cap( 'edit_users' )
+		) {
+			return new WP_Error(
+				'rest_user_invalid_role',
+				__( 'Sorry, you are not allowed to give users that role.', 'new-user-approve' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		$editable_roles = get_editable_roles();
+
+		if ( empty( $editable_roles[ $new_role ] ) ) {
+			return new WP_Error(
+				'rest_user_invalid_role',
+				__( 'Sorry, you are not allowed to give users that role.', 'new-user-approve' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		return true;
+	}
+
+	/**
 	 * Update a user's role via REST API.
 	 *
 	 * @param WP_REST_Request $request The REST request.
@@ -901,16 +1005,24 @@ class Users_API {
 			'POST' === $_SERVER['REQUEST_METHOD']
 		) {
 			$params   = $request->get_json_params();
+			if ( ! is_array( $params ) ) {
+				$params = array();
+			}
 			$user_id  = isset( $params['user_id'] )
-				? intval( $params['user_id'] )
+				? absint( $params['user_id'] )
 				: 0;
 			$new_role = isset( $params['new_role'] )
-				? sanitize_text_field( $params['new_role'] )
+				? sanitize_key( $params['new_role'] )
 				: '';
 			if ( $user_id && $new_role ) {
 				$user = get_user_by( 'id', $user_id );
 
 				if ( $user ) {
+					$can_assign = $this->nua_can_assign_user_role( $user_id, $new_role );
+					if ( is_wp_error( $can_assign ) ) {
+						return $can_assign;
+					}
+
 					$user->set_role( $new_role );
 					return new WP_REST_Response(
 						array(
@@ -1231,6 +1343,45 @@ class Users_API {
 		}
 
 		return __( 'just now', 'new-user-approve' );
+	}
+
+	/**
+	 * Permission callback for Zapier integration API endpoints.
+	 *
+	 * Matches the Integration admin menu (nua_integration_cap), with manage_options
+	 * for site administrators.
+	 *
+	 * @param WP_REST_Request $request The REST request.
+	 * @return bool|WP_Error
+	 */
+	public function nua_integration_api_permission_callback( $request ) {
+		if ( ! is_user_logged_in() ) {
+			return new WP_Error(
+				'rest_forbidden',
+				__(
+					'Non-logged-in users do not have permission to access this endpoint.',
+					'new-user-approve'
+				),
+				array( 'status' => 403 )
+			);
+		}
+
+		if (
+			! current_user_can( 'manage_options' )
+			&& ! current_user_can( 'nua_integration_cap' )
+		) {
+			return new WP_Error(
+				'rest_forbidden',
+				__(
+					'You do not have permission to access this endpoint.',
+					'new-user-approve'
+				),
+				array( 'status' => 403 )
+			);
+		}
+
+		$permission = apply_filters( 'integration_api_permission', true, $request );
+		return $permission;
 	}
 
 	/**
