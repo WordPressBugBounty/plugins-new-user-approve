@@ -3,8 +3,8 @@ Contributors: wpexpertsio
 Donate link: https://newuserapprove.com
 Tags: User Management, User Registration, Registration, users, user approval
 Requires at least: 4.0
-Tested up to: 7.1
-Stable tag: 3.3.1
+Tested up to: 7.2
+Stable tag: 3.3.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,6 +20,14 @@ Running a WordPress site is exciting but it also means you’re constantly battl
 
 New User Approve comes is a powerful WordPress user approval plugin that puts you in full control of your community, membership site, online store, or private portal. With this manual user approval plugin, you can moderate user registration, protect your content, and keep your website free from unwanted registration requests.
 Whether you want to restrict user access before approval, prevent fake user signups, or simply make sure every new member is legit, New User Approve makes it easy, professional, and efficient. 
+
+==✅ Role Editor (user role management)==
+**New User Approve** includes a **built-in role editor**, giving you full control over user permissions without a separate plugin. Create custom roles, edit existing ones (including core WordPress roles), and assign or remove capabilities with simple checkboxes. Core roles stay protected: you can rename them, but you can't delete them or change their slugs.
+
+The User role feature to stop fake user signups pairs directly with the plugin's core job: to **moderate user registration** and **restrict user access before approval**.
+ 
+Once a user role's permissions are locked down, you decide exactly what an approved user can see or do, so you can **block irrelevant users** on WordPress at both the registration gate and the permissions level.
+Useful for site owners managing client access, staff roles, or membership tiers who want one dashboard for both approval and capability control.
 
 ==⭐ New User Approve Offers Mobile App for Faster User Approvals ⭐==
 New User Approve also includes a dedicated mobile app that lets you manage registrations without opening your WordPress dashboard. It gives you quick access to every pending user and keeps your site protected even when you are away from your computer.
@@ -188,6 +196,9 @@ You can report security bugs through the Patchstack Vulnerability Disclosure Pro
 7. Settings.
 
 == Changelog ==
+
+= 3.3.2 =
+* Tweak – Compatible with WordPress Version 7.2
 
 = 3.3.1 =
 * Fixed - Role change REST API authorization.
